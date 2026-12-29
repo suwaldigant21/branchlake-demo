@@ -1,0 +1,20 @@
+{
+  "snapshot": "branchlake_wbaIDkI4/replica@seed",
+  "source": ".runs/run.wbaIDkI4/replica/.zfs/snapshot/seed/pgdata",
+  "pool": "branchlake_wbaIDkI4",
+  "postgres": "postgres (PostgreSQL) 18.7 (Ubuntu 18.7-0ubuntu0.26.04.1)",
+  "kernel": "7.0.0-48-generic",
+  "pairs": 5,
+  "batch_rows": 20000,
+  "seed_bytes": {
+    "logicalreferenced": "193757184",
+    "referenced": "147835392"
+  },
+  "zfs_properties": {
+    "compression": "on",
+    "recordsize": "131072",
+    "dedup": "off",
+    "copies": "1",
+    "sync": "standard"
+  }
+}

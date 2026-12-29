@@ -5,3 +5,8 @@ requires-python = ">=3.14"
 dependencies = [
     "duckdb>=2.0.1",
 ]
+
+[dependency-groups]
+benchmark = [
+    "psycopg[binary]>=3.3,<4",
+]

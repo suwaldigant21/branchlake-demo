@@ -165,10 +165,12 @@ Run this separately from the ZFS timing experiment. It formats a fresh regular f
 
 ```bash
 sudo apt install xfsprogs e2fsprogs
-uv run --locked xfs_clone.py "$bench_root"
+uv run --locked xfs_clone.py "$bench_root" --pairs 10
 ```
 
 The initial XFS check showed shared extents with `CLONE` and independent extents with `COPY`. A clone-only edit left the source row intact. This was one smoke trial with 150,000 synthetic rows. Both operations took about 76 ms on this host.
+
+The paired benchmark uses one 150,000-row template and alternates which copy method goes first. It records elapsed time to `CREATE DATABASE` returning and to the first committed update. The template stays fixed. Each trial verifies its row count, unchanged source data, and extent sharing on a separate relation, then drops its scratch database. PostgreSQL and host caches run normally. The harness saves raw observations, the run context, medians, ranges, and the `filefrag` evidence before unmounting the scratch volume.
 
 ## Verify and stop a run
 

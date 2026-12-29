@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Lint and full-copy lifecycle
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.12.19"
+          python-version: "3.14"
+          require-checksums: true
+      - name: Lint Python and check Bash syntax
+        run: |
+          uvx --from ruff==0.14.14 ruff check .
+          bash -n demo.sh
+      - name: Test without ZFS
+        run: |
+          /usr/lib/postgresql/18/bin/postgres --version
+          uv sync --locked --group benchmark
+          uv run --locked --group benchmark python -m unittest discover -v

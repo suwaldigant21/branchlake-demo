@@ -4,15 +4,15 @@ The demo starts PostgreSQL 18 primary and standby instances, checkpoints the sta
 
 ## Reviewer guide
 
-The default branch contains the managed branch CLI, safety checks, reproducibility steps and ZFS benchmark v2. The release branches preserve separate maintenance lines. Benchmark feature branches contain the additional harnesses and the raw evidence produced by them.
+The default branch contains the managed branch CLI, safety checks, and the ZFS, XFS and DuckDB benchmark harnesses with their run evidence. Git tags identify the versions used for the benchmarks.
 
 | Review area | Where to look |
 | --- | --- |
 | Lifecycle and isolation | [Architecture](#architecture), [managed branch CLI and integration tests](#manage-branches-and-aggregate-in-duckdb) |
 | ZFS clone versus full copy | [Three runs with CSVs, contexts and summaries](benchmarks/), [ten-pair 1 GiB-class baseline](#measured-1-gib-class-baseline) |
-| PostgreSQL 18 COPY versus CLONE on XFS | [Pull request #1 and trial evidence](https://github.com/suwaldigant21/branchlake-demo/pull/1) |
-| DuckDB scaling from 2 to 20 branches | [Scaling harness, latency, memory and raw results](https://github.com/suwaldigant21/branchlake-demo/tree/bench/duckdb-scaling) |
-| Release maintenance and frozen source | [Release v1](https://github.com/suwaldigant21/branchlake-demo/tree/release/v1), [release v2](https://github.com/suwaldigant21/branchlake-demo/tree/release/v2), [benchmark-v1 tag](https://github.com/suwaldigant21/branchlake-demo/tree/benchmark-v1) |
+| PostgreSQL 18 COPY versus CLONE on XFS | [Run instructions](#try-the-postgresql-18-file-clone-on-xfs) and [ten-pair trial evidence](benchmarks/xfs-150000/) |
+| DuckDB scaling from 2 to 20 branches | [Run instructions](#duckdb-scaling-benchmark) and [three-method results and plans](benchmarks/duckdb-25000-fanout/) |
+| Frozen benchmark source | [ZFS v1](https://github.com/suwaldigant21/branchlake-demo/tree/benchmark-v1), [ZFS v2](https://github.com/suwaldigant21/branchlake-demo/tree/benchmark-v2), [XFS](https://github.com/suwaldigant21/branchlake-demo/tree/benchmark-xfs-v1), [DuckDB H2](https://github.com/suwaldigant21/branchlake-demo/tree/benchmark-h2-v1) |
 
 The ZFS trials use a separate PostgreSQL instance per branch. The XFS trials copy a database within an existing instance. The DuckDB trials compare equivalent grouped queries against multiple running instances. Each set measures a different part of the system.
 
@@ -93,10 +93,9 @@ uv run --locked python -m unittest -v test_branches
 
 ### DuckDB scaling benchmark
 
-Check out `bench/duckdb-scaling` before running the benchmark. This experiment measures query latency and process memory after the PostgreSQL branches are running. The [reviewer guide on main](https://github.com/suwaldigant21/branchlake-demo#reviewer-guide) links to the separate provisioning benchmarks.
+This experiment measures query latency and process memory after the PostgreSQL branches are running.
 
 ```bash
-git switch bench/duckdb-scaling
 uv run --locked --group benchmark bench_duckdb.py --pairs 10 --rows 25000
 ```
 
@@ -123,7 +122,17 @@ The three-method run used ten rounds per branch count on Ubuntu with PostgreSQL 
 
 Native fan-out had the lowest median latency at every branch count. At 20 branches, median client peak RSS was 110.8 MiB for DuckDB `UNION ALL`, 105.5 MiB for sequential DuckDB, and 39.1 MiB for native fan-out. The fixture measures one local grouped query over synthetic data. [Three-method results and plans](benchmarks/duckdb-25000-fanout/) · [Earlier two-method run](benchmarks/duckdb-25000/)
 
-To run the same assertions against a mounted ZFS seed, set `BRANCHLAKE_TEST_RUN` to that run directory. The test uses a unique prefix and removes its own branches. It preserves the supplied run and any existing branches.
+### Automated checks
+
+[GitHub Actions](.github/workflows/ci.yml) runs Ruff, checks the Bash syntax and exercises the branch lifecycle with a full-copy fixture on Ubuntu and PostgreSQL 18. Locally, with PostgreSQL 18 installed, run:
+
+```bash
+uvx --from ruff==0.14.14 ruff check .
+bash -n demo.sh
+uv run --locked --group benchmark python -m unittest discover -v
+```
+
+To run the lifecycle assertions against a mounted ZFS seed, set `BRANCHLAKE_TEST_RUN` to that run directory. The test uses a unique prefix and removes its own branches. It preserves the supplied run and any existing branches.
 
 ```bash
 BRANCHLAKE_TEST_RUN="$run_dir" uv run --locked python -m unittest -v test_branches

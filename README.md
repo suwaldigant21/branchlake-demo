@@ -1,13 +1,25 @@
-# BranchLake replica-to-branch demo
+# BranchLake release v1
 
 The demo starts PostgreSQL 18 primary and standby instances, checkpoints the standby, promotes a separate instance, and verifies that the two histories diverge. It uses a synthetic inventory table and private Unix sockets. Every run gets a fresh directory under `.runs/`, with its own data, socket, and logs.
+
+This is the maintenance branch for the original demo and benchmark harness. The immutable [benchmark-v1 tag](https://github.com/suwaldigant21/branchlake-demo/tree/benchmark-v1) identifies the source checkpoint at `8512351`. Go to the [reviewer guide on main](https://github.com/suwaldigant21/branchlake-demo#reviewer-guide) for the subsequent CLI and experiments.
+
+## Setup
+
+```bash
+git clone --branch release/v1 https://github.com/suwaldigant21/branchlake-demo.git
+cd branchlake-demo
+sudo apt install postgresql-18 postgresql-client-18 zfsutils-linux
+uv sync --locked
+```
+
+The locked Python environment requires Python 3.14. Use a regular Ubuntu terminal for ZFS operations that require `sudo`.
 
 ## Run with ZFS
 
 In your regular Ubuntu terminal, install the ZFS commands and then run the demo under your usual account.
 
 ```bash
-cd /home/digant/Projects/branchlake-demo
 sudo apt install zfsutils-linux
 ./demo.sh zfs
 ```
@@ -17,7 +29,6 @@ The script asks `sudo` to load the ZFS module. It creates a uniquely named, 4 Gi
 ## Run the PostgreSQL sequence with a full copy
 
 ```bash
-cd /home/digant/Projects/branchlake-demo
 ./demo.sh copy
 ```
 

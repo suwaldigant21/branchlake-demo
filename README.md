@@ -79,7 +79,10 @@ uv run --locked python -m unittest -v test_branches
 
 ### DuckDB scaling benchmark
 
+Check out `bench/duckdb-scaling` before running the benchmark. This experiment measures query latency and process memory after the PostgreSQL branches are running. The [reviewer guide on main](https://github.com/suwaldigant21/branchlake-demo#reviewer-guide) links to the separate provisioning benchmarks.
+
 ```bash
+git switch bench/duckdb-scaling
 uv run --locked bench_duckdb.py --pairs 10 --rows 25000
 ```
 

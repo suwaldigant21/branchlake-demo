@@ -1,0 +1,17 @@
+{
+  "rows_per_branch": 25000,
+  "pairs_per_size": 10,
+  "branch_counts": [
+    2,
+    5,
+    10,
+    20
+  ],
+  "duckdb": "2.0.1",
+  "duckdb_threads": 4,
+  "kernel": "7.0.0-56-generic",
+  "postgres": "postgres (PostgreSQL) 18.7 (Ubuntu 18.7-0ubuntu0.26.04.1)",
+  "backend": "full-copy fixture",
+  "client_memory": "fresh worker process peak RSS, including setup and query",
+  "postgres_memory": "sum of branch process RSS after each trial, including shared pages"
+}

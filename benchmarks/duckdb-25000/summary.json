@@ -1,0 +1,146 @@
+{
+  "2": {
+    "union": {
+      "query_ms": {
+        "min": 24.933,
+        "median": 29.0415,
+        "max": 34.929
+      },
+      "client_peak_rss_bytes": {
+        "min": 90836992,
+        "median": 91510784.0,
+        "max": 92188672
+      },
+      "postgres_rss_bytes": {
+        "min": 194256896,
+        "median": 194289664.0,
+        "max": 194387968
+      }
+    },
+    "sequential": {
+      "query_ms": {
+        "min": 24.343,
+        "median": 32.739999999999995,
+        "max": 55.935
+      },
+      "client_peak_rss_bytes": {
+        "min": 87236608,
+        "median": 87924736.0,
+        "max": 88199168
+      },
+      "postgres_rss_bytes": {
+        "min": 194256896,
+        "median": 194322432.0,
+        "max": 194387968
+      }
+    }
+  },
+  "5": {
+    "union": {
+      "query_ms": {
+        "min": 55.423,
+        "median": 74.0315,
+        "max": 124.114
+      },
+      "client_peak_rss_bytes": {
+        "min": 95842304,
+        "median": 96096256.0,
+        "max": 96555008
+      },
+      "postgres_rss_bytes": {
+        "min": 485978112,
+        "median": 486043648.0,
+        "max": 486174720
+      }
+    },
+    "sequential": {
+      "query_ms": {
+        "min": 61.651,
+        "median": 89.0615,
+        "max": 101.565
+      },
+      "client_peak_rss_bytes": {
+        "min": 90963968,
+        "median": 91734016.0,
+        "max": 92102656
+      },
+      "postgres_rss_bytes": {
+        "min": 485978112,
+        "median": 486043648.0,
+        "max": 486109184
+      }
+    }
+  },
+  "10": {
+    "union": {
+      "query_ms": {
+        "min": 112.892,
+        "median": 153.015,
+        "max": 177.04
+      },
+      "client_peak_rss_bytes": {
+        "min": 102174720,
+        "median": 102572032.0,
+        "max": 103108608
+      },
+      "postgres_rss_bytes": {
+        "min": 970854400,
+        "median": 971821056.0,
+        "max": 973254656
+      }
+    },
+    "sequential": {
+      "query_ms": {
+        "min": 149.889,
+        "median": 194.1495,
+        "max": 215.54
+      },
+      "client_peak_rss_bytes": {
+        "min": 97308672,
+        "median": 97525760.0,
+        "max": 98123776
+      },
+      "postgres_rss_bytes": {
+        "min": 970854400,
+        "median": 971821056.0,
+        "max": 973254656
+      }
+    }
+  },
+  "20": {
+    "union": {
+      "query_ms": {
+        "min": 231.581,
+        "median": 273.2795,
+        "max": 346.249
+      },
+      "client_peak_rss_bytes": {
+        "min": 115060736,
+        "median": 115574784.0,
+        "max": 115888128
+      },
+      "postgres_rss_bytes": {
+        "min": 1945186304,
+        "median": 1946808320.0,
+        "max": 1950322688
+      }
+    },
+    "sequential": {
+      "query_ms": {
+        "min": 292.98,
+        "median": 343.6005,
+        "max": 397.948
+      },
+      "client_peak_rss_bytes": {
+        "min": 109744128,
+        "median": 110163968.0,
+        "max": 110342144
+      },
+      "postgres_rss_bytes": {
+        "min": 1945726976,
+        "median": 1946775552.0,
+        "max": 1949716480
+      }
+    }
+  }
+}

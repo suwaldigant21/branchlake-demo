@@ -91,6 +91,38 @@ For five branches, create `charlie`, `delta`, and `echo`, then pass all five nam
 uv run --locked python -m unittest -v test_branches
 ```
 
+### DuckDB scaling benchmark
+
+Check out `bench/duckdb-scaling` before running the benchmark. This experiment measures query latency and process memory after the PostgreSQL branches are running. The [reviewer guide on main](https://github.com/suwaldigant21/branchlake-demo#reviewer-guide) links to the separate provisioning benchmarks.
+
+```bash
+git switch bench/duckdb-scaling
+uv run --locked --group benchmark bench_duckdb.py --pairs 10 --rows 25000
+```
+
+The harness adds disposable full-copy-backed PostgreSQL branches until it reaches 2, 5, 10, and 20 endpoints. At each size it compares three methods over the same data:
+
+- DuckDB `UNION ALL` combines the per-branch grouped results and merges totals in SQL.
+- Sequential DuckDB issues one grouped query per attachment and merges the results in Python.
+- Native PostgreSQL fan-out runs `GROUP BY` directly on each branch through Psycopg, with up to four concurrent queries, and merges the results in Python.
+
+DuckDB uses up to four threads for both methods. Each round rotates the method order and verifies that all methods return identical groups, counts, and sums. Each size gets a warmup per method and runs with host caches enabled. The timer includes execution, fetching, and merging. DuckDB attachment and native PostgreSQL connection setup happen before the timer, though DuckDB can still do metadata and connection work while the query runs.
+
+At 25,000 rows per branch, DuckDB 2.0.1's `EXPLAIN ANALYZE` shows 64 rows from each remote scan. The captured PostgreSQL `COPY` statements contain `GROUP BY` for both DuckDB query shapes. PostgreSQL does the per-branch aggregation and DuckDB performs the final merge for `UNION ALL`.
+
+The CSV records query latency, fresh client-process peak RSS including setup, and the sum of branch PostgreSQL process RSS after fetching rows, with client connections still open. The server figure counts shared pages in each process that maps them and is a post-query sample. Run outputs include the CSV, context, median/min/max summary, and query plans under `.runtime/duckdb-scale-*`. The benchmark stops and removes its disposable fixture.
+
+The three-method run used ten rounds per branch count on Ubuntu with PostgreSQL 18.7. Every round returned matching results. Median latency and min–max are in milliseconds:
+
+| Branches | DuckDB `UNION ALL` | Sequential DuckDB | Native PostgreSQL fan-out |
+| ---: | ---: | ---: | ---: |
+| 2 | 30.9 (24.4–42.8) | 29.2 (24.8–38.7) | 4.6 (4.0–5.0) |
+| 5 | 75.9 (58.0–111.3) | 90.0 (75.6–105.7) | 7.5 (6.0–8.3) |
+| 10 | 131.9 (116.8–188.8) | 164.6 (122.0–196.1) | 15.5 (10.9–19.9) |
+| 20 | 273.3 (234.1–335.3) | 347.6 (301.6–387.7) | 26.4 (22.3–38.4) |
+
+Native fan-out had the lowest median latency at every branch count. At 20 branches, median client peak RSS was 110.8 MiB for DuckDB `UNION ALL`, 105.5 MiB for sequential DuckDB, and 39.1 MiB for native fan-out. The fixture measures one local grouped query over synthetic data. [Three-method results and plans](benchmarks/duckdb-25000-fanout/) · [Earlier two-method run](benchmarks/duckdb-25000/)
+
 To run the same assertions against a mounted ZFS seed, set `BRANCHLAKE_TEST_RUN` to that run directory. The test uses a unique prefix and removes its own branches. It preserves the supplied run and any existing branches.
 
 ```bash

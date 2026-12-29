@@ -1,0 +1,30 @@
+{
+  "rows_per_branch": 25000,
+  "rounds_per_size": 10,
+  "branch_counts": [
+    2,
+    5,
+    10,
+    20
+  ],
+  "methods": [
+    "union",
+    "sequential",
+    "postgres_fanout"
+  ],
+  "duckdb": "2.0.1",
+  "duckdb_threads": 4,
+  "kernel": "7.0.0-56-generic",
+  "psycopg": "3.3.11",
+  "postgres_fanout_workers": 4,
+  "postgres": "postgres (PostgreSQL) 18.7 (Ubuntu 18.7-0ubuntu0.26.04.1)",
+  "backend": "full-copy fixture",
+  "os": "Ubuntu 26.04.1 LTS",
+  "host_cpu": "13th Gen Intel(R) Core(TM) i7-13700HX",
+  "logical_cpus_available": 24,
+  "filesystem": "ext4",
+  "method_order": "rotating in both directions, one warmup per method and branch count",
+  "latency": "execute, fetch and merge; excludes worker startup, DuckDB attachment and native connection setup",
+  "client_memory": "fresh worker process peak RSS, including setup and query",
+  "postgres_memory": "sum of branch process RSS after fetch with client open, including shared pages"
+}

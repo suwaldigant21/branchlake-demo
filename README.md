@@ -1,6 +1,8 @@
-# BranchLake replica-to-branch demo
+# BranchLake release v2
 
 The demo starts PostgreSQL 18 primary and standby instances, checkpoints the standby, promotes a separate instance, and verifies that the two histories diverge. It uses a synthetic inventory table and private Unix sockets. Every run gets a fresh directory under `.runs/`, with its own data, socket, and logs.
+
+This maintenance branch starts at `1b10f93`. It contains the managed lifecycle CLI, correctness tests, and the v2 ZFS benchmark with storage preflight and run manifests. The [reviewer guide on main](https://github.com/suwaldigant21/branchlake-demo#reviewer-guide) links to the paired XFS and DuckDB scaling experiments. Use the [benchmark-v1 tag](https://github.com/suwaldigant21/branchlake-demo/tree/benchmark-v1) to inspect the original harness.
 
 ## Architecture
 
@@ -20,7 +22,7 @@ flowchart LR
 On an Ubuntu system with PostgreSQL 18 packages available, install the server and client tools and OpenZFS, then sync the Python environment with uv. The benchmark uses Bash, GNU coreutils and util-linux commands.
 
 ```bash
-git clone https://github.com/suwaldigant21/branchlake-demo.git
+git clone --branch release/v2 https://github.com/suwaldigant21/branchlake-demo.git
 cd branchlake-demo
 sudo apt install postgresql-18 postgresql-client-18 zfsutils-linux
 uv sync --locked

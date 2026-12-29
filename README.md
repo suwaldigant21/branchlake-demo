@@ -77,6 +77,27 @@ For five branches, create `charlie`, `delta`, and `echo`, then pass all five nam
 uv run --locked python -m unittest -v test_branches
 ```
 
+### DuckDB scaling benchmark
+
+```bash
+uv run --locked bench_duckdb.py --pairs 10 --rows 25000
+```
+
+The harness adds disposable full-copy-backed PostgreSQL branches until it reaches 2, 5, 10, and 20 endpoints. Every branch contributes the same row count and a deterministic quantity distribution. It compares a single DuckDB `UNION ALL` grouped aggregation with sequential DuckDB queries of the same attached PostgreSQL instances. Each pair runs both methods in alternating order and checks every group and the overall row count. Both methods use four DuckDB threads, and each timed query starts in a fresh worker after attaching the branches. The run warms each method once at each size and leaves host caches enabled.
+
+The CSV records query latency, the DuckDB worker's peak RSS including setup, and summed PostgreSQL branch-process RSS after the query. PostgreSQL shared pages can appear in more than one process's RSS. The CSV, context, and median/range summary are saved under `.runtime/duckdb-scale-*`. The benchmark stops and removes its own fixture after running.
+
+The initial run used 25,000 rows per branch and ten pairs at each size. All aggregate results matched.
+
+| Branches | Combined latency, median (range) | Sequential latency, median (range) | Median client peak RSS, combined / sequential |
+| ---: | ---: | ---: | ---: |
+| 2 | 29.0 ms (24.9–34.9) | 32.7 ms (24.3–55.9) | 87.3 / 83.9 MiB |
+| 5 | 74.0 ms (55.4–124.1) | 89.1 ms (61.7–101.6) | 91.6 / 87.5 MiB |
+| 10 | 153.0 ms (112.9–177.0) | 194.1 ms (149.9–215.5) | 97.8 / 93.0 MiB |
+| 20 | 273.3 ms (231.6–346.2) | 343.6 ms (293.0–397.9) | 110.2 / 105.1 MiB |
+
+The 20-branch PostgreSQL process RSS sum was about 1,857 MiB for both methods. The measurements describe this workload and host. [Run data and context](benchmarks/duckdb-25000/)
+
 To run the same assertions against a mounted ZFS seed, set `BRANCHLAKE_TEST_RUN` to that run directory. The test uses a unique prefix and removes its own branches. It preserves the supplied run and any existing branches.
 
 ```bash

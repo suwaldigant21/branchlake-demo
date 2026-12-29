@@ -1,0 +1,45 @@
+{
+  "benchmark_version": 2,
+  "snapshot": "branchlake_HKrRL5dw/replica@seed",
+  "source": ".runs/run.HKrRL5dw/replica/.zfs/snapshot/seed/pgdata",
+  "pool": "branchlake_HKrRL5dw",
+  "postgres": "postgres (PostgreSQL) 18.7 (Ubuntu 18.7-0ubuntu0.26.04.1)",
+  "kernel": "7.0.0-56-generic",
+  "pairs": 10,
+  "batch_rows": 20000,
+  "seed_bytes": {
+    "logicalreferenced": "1124709376",
+    "referenced": "942656000"
+  },
+  "zfs_properties": {
+    "compression": "on",
+    "recordsize": "131072",
+    "dedup": "off",
+    "copies": "1",
+    "sync": "standard"
+  },
+  "environment": {
+    "os": "Ubuntu 26.04.1 LTS",
+    "kernel": "7.0.0-56-generic",
+    "architecture": "x86_64",
+    "cpu_model": "13th Gen Intel(R) Core(TM) i7-13700HX",
+    "logical_cpus": 24,
+    "memory_bytes": 15928315904,
+    "zfs_version": [
+      "zfs-2.4.1-1ubuntu5.1",
+      "zfs-kmod-2.4.1-1ubuntu5.1"
+    ],
+    "backing_file": "<backing-directory>/branchlake.IjuSA5Vs/pool.img",
+    "backing_mount": "/dev/nvme0n1p7 ext4",
+    "postgres_settings": {
+      "shared_buffers": "16384",
+      "full_page_writes": "on",
+      "fsync": "on",
+      "synchronous_commit": "on"
+    }
+  },
+  "capacity_before": {
+    "pool_available_bytes": 27662269952,
+    "backing_filesystem_available_bytes": 30242275328
+  }
+}

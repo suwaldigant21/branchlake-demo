@@ -1,0 +1,66 @@
+{
+  "clone": {
+    "provision_ms": {
+      "median": 63.462,
+      "min": 36.427,
+      "max": 78.513
+    },
+    "first_write_ms": {
+      "median": 158.272,
+      "min": 148.67,
+      "max": 194.07
+    },
+    "allocated_bytes": {
+      "median": 111616,
+      "min": 108032,
+      "max": 112640
+    },
+    "referenced_bytes": {
+      "median": 147838464,
+      "min": 147837440,
+      "max": 147838976
+    },
+    "post_batch_allocated_bytes": {
+      "median": 47051264,
+      "min": 47050752,
+      "max": 47051264
+    },
+    "batch_growth_bytes": {
+      "median": 46939648,
+      "min": 46938624,
+      "max": 46942720
+    }
+  },
+  "copy": {
+    "provision_ms": {
+      "median": 333.801,
+      "min": 289.303,
+      "max": 351.774
+    },
+    "first_write_ms": {
+      "median": 475.049,
+      "min": 456.889,
+      "max": 485.463
+    },
+    "allocated_bytes": {
+      "median": 147836416,
+      "min": 147832832,
+      "max": 147836928
+    },
+    "referenced_bytes": {
+      "median": 147836416,
+      "min": 147832832,
+      "max": 147836928
+    },
+    "post_batch_allocated_bytes": {
+      "median": 194738176,
+      "min": 194736640,
+      "max": 194738688
+    },
+    "batch_growth_bytes": {
+      "median": 46901760,
+      "min": 46901760,
+      "max": 46903808
+    }
+  }
+}

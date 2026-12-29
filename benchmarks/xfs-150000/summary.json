@@ -1,0 +1,26 @@
+{
+  "copy": {
+    "create_ms": {
+      "min": 72.225,
+      "median": 79.9695,
+      "max": 97.727
+    },
+    "first_write_ms": {
+      "min": 84.573,
+      "median": 94.50800000000001,
+      "max": 113.182
+    }
+  },
+  "clone": {
+    "create_ms": {
+      "min": 66.508,
+      "median": 71.71449999999999,
+      "max": 76.552
+    },
+    "first_write_ms": {
+      "min": 79.434,
+      "median": 88.4,
+      "max": 93.102
+    }
+  }
+}

@@ -16,6 +16,9 @@ replica_port=5541
 branch_port=5542
 branch_b_port=5543
 run_large_benchmark=0
+benchmark_rows=140000
+benchmark_pairs=5
+benchmark_min_pool=0
 
 query() {
     local port=$1 statement=$2
@@ -85,7 +88,7 @@ save_replica_seed() {
     wait_for_seed 1
     assert_value 'Replica before snapshot is in recovery' t "$(query "$replica_port" 'SELECT pg_is_in_recovery()')"
     if (( run_large_benchmark )); then
-        assert_value 'Synthetic rows on the replica' 140000 "$(query "$replica_port" 'SELECT count(*) FROM public.bench_records')"
+        assert_value 'Synthetic rows on the replica' "$benchmark_rows" "$(query "$replica_port" 'SELECT count(*) FROM public.bench_records')"
     fi
     stop_instance replica
     if [[ $mode == zfs ]]; then
@@ -98,12 +101,15 @@ save_replica_seed() {
 run_large_trials() {
     stop_instance primary
     cd -- "$workspace"
-    uv run --locked benchmark.py "$run_dir" --pairs 5 --batch-rows 20000
+    uv run --locked benchmark.py "$run_dir" --pairs "$benchmark_pairs" --batch-rows 20000 --min-pool-gib "$benchmark_min_pool"
 }
 
 resume_large_benchmark() {
     local pool mode=zfs run_large_benchmark=1 replica_source
     pool=$(run_zfs_pool)
+    if [[ -f "$run_dir/benchmark-scale" ]]; then
+        local benchmark_rows=920000 benchmark_pairs=10 benchmark_min_pool=25
+    fi
     replica_source=$(findmnt --first-only -n -o SOURCE -T "$run_dir/replica")
     assert_value 'Replica ZFS mount' "$pool/replica" "$replica_source"
     command -v uv >/dev/null
@@ -119,7 +125,7 @@ resume_large_benchmark() {
         fi
         trap 'stop_instance replica; stop_instance primary' EXIT
         start_instance primary "$primary_port" '-c wal_keep_size=256MB'
-        assert_value 'Existing synthetic rows on the primary' 140000 "$(query "$primary_port" 'SELECT count(*) FROM public.bench_records')"
+        assert_value 'Existing synthetic rows on the primary' "$benchmark_rows" "$(query "$primary_port" 'SELECT count(*) FROM public.bench_records')"
         save_replica_seed
     else
         printf 'Using the existing snapshot %s/replica@seed.\n' "$pool"
@@ -264,8 +270,25 @@ case ${1:-} in
         run_large_benchmark=1
         command -v uv >/dev/null
         ;;
+    benchmark-1g)
+        if [[ $# != 2 ]]; then
+            printf 'Usage: %s benchmark-1g BACKING_DIRECTORY\n' "$0" >&2
+            exit 2
+        fi
+        mode=zfs
+        run_large_benchmark=1
+        benchmark_rows=920000
+        benchmark_pairs=10
+        benchmark_min_pool=25
+        backing_root=$(realpath -e -- "$2")
+        command -v uv >/dev/null
+        if [[ ! -d "$backing_root" || ! -w "$backing_root" ]] || (( $(df -B1 --output=avail -- "$backing_root" | tail -1) < 29 * 1024**3 )); then
+            printf 'Choose a writable backing directory with at least 29 GiB free.\n' >&2
+            exit 1
+        fi
+        ;;
     *)
-        printf 'Usage: %s copy|zfs|benchmark-large|resume-large RUN_DIRECTORY|status RUN_DIRECTORY|stop RUN_DIRECTORY|prepare-branch-b RUN_DIRECTORY|start-branch-b RUN_DIRECTORY|reset-branch-b RUN_DIRECTORY\n' "$0" >&2
+        printf 'Usage: %s copy|zfs|benchmark-large|benchmark-1g BACKING_DIRECTORY|resume-large RUN_DIRECTORY|status RUN_DIRECTORY|stop RUN_DIRECTORY|prepare-branch-b RUN_DIRECTORY|start-branch-b RUN_DIRECTORY|reset-branch-b RUN_DIRECTORY\n' "$0" >&2
         exit 2
         ;;
 esac
@@ -285,7 +308,15 @@ fi
 mkdir -p -- "$runs"
 run_dir=$(mktemp -d "$runs/run.XXXXXXXX")
 printf '%s\n' "$mode" > "$run_dir/mode"
-mkdir -- "$run_dir/primary" "$run_dir/socket"
+mkdir -- "$run_dir/socket"
+if [[ -n ${backing_root:-} ]]; then
+    backing_run=$(mktemp -d "$backing_root/branchlake.XXXXXXXX")
+    mkdir -- "$backing_run/primary"
+    ln -s -- "$backing_run/primary" "$run_dir/primary"
+    printf '1g\n' > "$run_dir/benchmark-scale"
+else
+    mkdir -- "$run_dir/primary"
+fi
 if (( ${#run_dir} + 22 >= 108 )) || [[ $run_dir == *"'"* ]]; then
     printf 'Move the demo to a shorter path without apostrophes so PostgreSQL can use its Unix socket.\n' >&2
     exit 1
@@ -305,8 +336,11 @@ printf 'Demo run: %s (%s)\n' "$run_dir" "$mode"
 
 if [[ $mode == zfs ]]; then
     pool="branchlake_${run_dir##*.}"
-    backing_file="$run_dir/pool.img"
-    truncate -s 4G -- "$backing_file"
+    backing_file="${backing_run:-$run_dir}/pool.img"
+    pool_size=4G
+    if [[ -n ${backing_run:-} ]]; then pool_size=28G; fi
+    truncate -s "$pool_size" -- "$backing_file"
+    printf '%s\n' "$backing_file" > "$run_dir/backing-file"
     sudo zpool create -o cachefile=none -O mountpoint=none "$pool" "$backing_file"
     printf '%s\n' "$pool" > "$run_dir/pool-name"
     sudo zfs create -o "mountpoint=$run_dir/replica" "$pool/replica"
@@ -324,9 +358,9 @@ else
 fi
 query "$primary_port" 'CREATE TABLE public.inventory (id integer PRIMARY KEY, quantity integer NOT NULL); INSERT INTO public.inventory VALUES (1, 100);'
 if (( run_large_benchmark )); then
-    printf 'Seeding 140,000 synthetic records.\n'
+    printf 'Seeding %s synthetic records.\n' "$benchmark_rows"
     "$pg_bin/psql" -X -v ON_ERROR_STOP=1 -h "$run_dir/socket" -p "$primary_port" \
-        -d postgres -f "$workspace/seed_benchmark.sql"
+        -d postgres -v "seed_rows=$benchmark_rows" -f "$workspace/seed_benchmark.sql"
 fi
 save_replica_seed
 if (( run_large_benchmark )); then

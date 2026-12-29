@@ -2,12 +2,37 @@
 
 The demo starts PostgreSQL 18 primary and standby instances, checkpoints the standby, promotes a separate instance, and verifies that the two histories diverge. It uses a synthetic inventory table and private Unix sockets. Every run gets a fresh directory under `.runs/`, with its own data, socket, and logs.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    P[PostgreSQL 18 primary] -->|WAL streaming| R[Read-only replica]
+    R -->|Clean stop and snapshot| S[replica@seed]
+    S -->|ZFS clone| A[Private writable branch A]
+    S -->|ZFS clone| B[Private writable branch B]
+    S -->|Full file copy| F[Benchmark baseline on the same pool]
+    A -->|Read-only attachment| D[DuckDB aggregation]
+    B -->|Read-only attachment| D
+```
+
+## Setup
+
+On an Ubuntu system with PostgreSQL 18 packages available, install the server and client tools and OpenZFS, then sync the Python environment with uv. The benchmark uses Bash, GNU coreutils and util-linux commands.
+
+```bash
+git clone https://github.com/suwaldigant21/branchlake-demo.git
+cd branchlake-demo
+sudo apt install postgresql-18 postgresql-client-18 zfsutils-linux
+uv sync --locked
+```
+
+Use the binaries from PostgreSQL 18 and a Python 3.14 interpreter. Run the demo as a normal user from an interactive Ubuntu terminal. ZFS commands request `sudo` for storage operations. Branch and trial PostgreSQL processes use private Unix sockets.
+
 ## Run with ZFS
 
 In your regular Ubuntu terminal, install the ZFS commands and then run the demo under your usual account.
 
 ```bash
-cd /home/digant/Projects/branchlake-demo
 sudo apt install zfsutils-linux
 ./demo.sh zfs
 ```
@@ -17,7 +42,6 @@ The script asks `sudo` to load the ZFS module. It creates a uniquely named, 4 Gi
 ## Run the PostgreSQL sequence with a full copy
 
 ```bash
-cd /home/digant/Projects/branchlake-demo
 ./demo.sh copy
 ```
 
@@ -33,6 +57,25 @@ source .venv/bin/activate
 ```
 
 The PostgreSQL demo itself runs with Bash and SQL and needs no Python dependencies.
+
+## Manage branches and aggregate in DuckDB
+
+Set `run_dir` to the directory printed by `demo.sh`. The same CLI works with the ZFS seed or the full-copy mode for local testing. Each managed branch gets a distinct port number within the run's private socket directory. Reset starts a fresh generation from the same seed, switches the endpoint, and preserves the edited generation offline. Delete removes the named managed branch and its managed generations.
+
+```bash
+uv run --locked branchlake.py "$run_dir" create alpha
+uv run --locked branchlake.py "$run_dir" create bravo
+uv run --locked branchlake.py "$run_dir" list
+uv run --locked aggregate_branches.py "$run_dir" alpha bravo
+uv run --locked branchlake.py "$run_dir" reset bravo
+uv run --locked branchlake.py "$run_dir" delete bravo
+```
+
+For five branches, create `charlie`, `delta`, and `echo`, then pass all five names to `aggregate_branches.py`. It checks the combined aggregate against the same queries issued sequentially. Its one-pass timing is a smoke measurement. The integration test exercises creation from the seed, independent edits, reset, deletion and equality of aggregation results at two and five branches.
+
+```bash
+uv run --locked python -m unittest -v test_branches
+```
 
 ## Compare two writable branches and reset B
 
@@ -82,6 +125,42 @@ For disk space, `allocated_bytes` reports ZFS `usedbydataset` after the first wr
 This creates a separate file-backed pool, seeds 140,000 synthetic records, verifies the replica, and takes its seed snapshot. It stops the larger run's primary and replica before benchmarking. Any running demo keeps its own private sockets and pool.
 
 Each of five pairs now measures allocation after the first committed write and again after updating the same 20,000 payloads and revision fields in one transaction. `batch_growth_bytes` is the post-batch allocation minus the first-write allocation for that trial. `post_batch_allocated_bytes` is the total allocation after the batch.
+
+### 1 GiB seed and ten paired trials
+
+Choose a writable storage directory on a filesystem with at least 29 GiB free. This example uses the Ubuntu root filesystem when `/var/tmp` has that capacity. A separate 28 GiB sparse file-backed ZFS pool holds the seed and trials. The run checks for at least 25 GiB of usable pool space after seeding and checks the backing filesystem independently. The generated seed uses 920,000 rows. Use the measured logical snapshot size in `context.json` for reporting.
+
+```bash
+bench_root="/var/tmp/branchlake-bench-$UID"
+sudo install -d -m 0700 -o "$(id -u)" -g "$(id -g)" "$bench_root"
+./demo.sh benchmark-1g "$bench_root"
+```
+
+After a seed setup failure, `./demo.sh resume-large "$run_dir"` reuses that run. Completed and partial observations remain in their own `bench-*` directories. Benchmark v2 records host and PostgreSQL settings, refreshes the `sudo` session, checks pool and backing disk headroom, and writes medians and ranges to `summary.json`. The frozen v1 source is at `benchmark-v1` and `branchlake-defense-v1`.
+
+For a 10 GiB logical seed and ten retained pairs, the conservative preflight formula requires roughly 220 GiB usable in the pool after seeding. Budget a roughly 240 GiB pool and 260 GiB or more of backing filesystem capacity for the seed, WAL and headroom. Recalculate from the measured logical seed size before running.
+
+### Measured 1 GiB-class baseline
+
+Ten pairs used a 1.047 GiB logical replica snapshot on one Ubuntu host, with ZFS backed by a sparse file on ext4. Times include branch provisioning, PostgreSQL startup and promotion, and the first committed inventory update. Each branch then received the same separate 20,000-row batch.
+
+| Measurement | ZFS clone | Full copy |
+| --- | ---: | ---: |
+| First committed write, median | 237.8 ms | 1,730.2 ms |
+| First committed write, range | 164.4–432.2 ms | 1,457.6–4,962.6 ms |
+| Space added by the batch, median | 44.91 MiB | 44.82 MiB |
+| Total branch allocation after the batch, median | 45.02 MiB | 943.81 MiB |
+
+These are descriptive measurements for this host and configuration. The CSV, environment manifest and summary are retained under the corresponding local `bench-*` run directory.
+
+## Try the PostgreSQL 18 file clone on XFS
+
+Run this separately from the ZFS timing experiment. It formats a fresh regular file as reflink-enabled XFS, mounts it over a loop device, and starts a private PostgreSQL 18 instance on it. It compares `CREATE DATABASE ... STRATEGY FILE_COPY` with `file_copy_method` set to `copy` and `clone`. `filefrag` checks whether the relation extents are shared and a write to the clone checks isolation. The test unmounts the scratch filesystem when done and saves both extent reports and its JSON results.
+
+```bash
+sudo apt install xfsprogs e2fsprogs
+uv run --locked xfs_clone.py "$bench_root"
+```
 
 ## Verify and stop a run
 

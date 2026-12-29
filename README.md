@@ -77,6 +77,12 @@ For five branches, create `charlie`, `delta`, and `echo`, then pass all five nam
 uv run --locked python -m unittest -v test_branches
 ```
 
+To run the same assertions against a mounted ZFS seed, set `BRANCHLAKE_TEST_RUN` to that run directory. The test uses a unique prefix and removes its own branches. It preserves the supplied run and any existing branches.
+
+```bash
+BRANCHLAKE_TEST_RUN="$run_dir" uv run --locked python -m unittest -v test_branches
+```
+
 ## Compare two writable branches and reset B
 
 In your Ubuntu terminal, pass the exact ZFS run path printed by `demo.sh`. `prepare-branch-b` verifies the run's mounted replica and seed snapshot, then uses `sudo` to create B and its reset clone. You can rerun it to finish a partial setup.
@@ -161,6 +167,8 @@ Run this separately from the ZFS timing experiment. It formats a fresh regular f
 sudo apt install xfsprogs e2fsprogs
 uv run --locked xfs_clone.py "$bench_root"
 ```
+
+The initial XFS check showed shared extents with `CLONE` and independent extents with `COPY`. A clone-only edit left the source row intact. This was one smoke trial with 150,000 synthetic rows. Both operations took about 76 ms on this host.
 
 ## Verify and stop a run
 

@@ -1,0 +1,11 @@
+pair,method,dataset,provision_ms,first_write_ms,allocated_bytes,referenced_bytes
+1,clone,branchlake_yVD64wCM/bench-l64n14lr/clone-01,39.787,173.435,108032,5140992
+1,copy,branchlake_yVD64wCM/bench-l64n14lr/copy-01,123.678,244.716,5149696,5149696
+2,copy,branchlake_yVD64wCM/bench-l64n14lr/copy-02,148.512,282.253,5144576,5144576
+2,clone,branchlake_yVD64wCM/bench-l64n14lr/clone-02,45.793,163.374,108032,5140992
+3,clone,branchlake_yVD64wCM/bench-l64n14lr/clone-03,43.503,169.823,107520,5140480
+3,copy,branchlake_yVD64wCM/bench-l64n14lr/copy-03,139.872,237.321,5145600,5145600
+4,copy,branchlake_yVD64wCM/bench-l64n14lr/copy-04,145.737,294.678,5146112,5146112
+4,clone,branchlake_yVD64wCM/bench-l64n14lr/clone-04,49.548,164.247,107008,5139968
+5,clone,branchlake_yVD64wCM/bench-l64n14lr/clone-05,51.321,170.796,108032,5140992
+5,copy,branchlake_yVD64wCM/bench-l64n14lr/copy-05,114.235,240.594,5140992,5140992

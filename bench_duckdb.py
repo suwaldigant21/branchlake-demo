@@ -1,11 +1,13 @@
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 import csv
 import fcntl
 import json
+import os
 from pathlib import Path
 import platform
 import re
-import resource
 import shutil
 from statistics import median
 import subprocess
@@ -13,41 +15,78 @@ import sys
 from tempfile import mkdtemp
 from time import perf_counter_ns
 
-import duckdb
-
 from benchmark import PROJECT, command, postgres_bin, psql_args
-from compare_branches import attach_branch
 
 
 EXTENSIONS = PROJECT / ".runtime" / "duckdb-extensions"
 COUNTS = (2, 5, 10, 20)
-METHODS = ("union", "sequential")
-FIELDS = ("branches", "pair", "method", "query_ms", "client_peak_rss_bytes", "postgres_rss_bytes")
+WORKERS = 4
+METHODS = ("union", "sequential", "postgres_fanout")
+FIELDS = ("branches", "pair", "method", "query_ms", "client_peak_rss_bytes", "postgres_post_query_rss_bytes")
+GROUP_QUERY = "SELECT bucket, count(*) AS n, sum(qty) AS total FROM {table} GROUP BY bucket"
+POSTGRES_QUERY = GROUP_QUERY.format(table="public.agg_seed")
 
 
-def read_branches(socket, ports, method):
-    with duckdb.connect(config={"extension_directory": str(EXTENSIONS), "threads": 4}) as db:
+def merge_groups(groups):
+    totals = {}
+    for rows in groups:
+        for bucket, count, quantity in rows:
+            previous_count, previous_quantity = totals.get(bucket, (0, 0))
+            totals[bucket] = previous_count + count, previous_quantity + quantity
+    return [(bucket, *totals[bucket]) for bucket in sorted(totals)]
+
+
+def trial_result(start, totals, postmasters):
+    elapsed = (perf_counter_ns() - start) / 1e6
+    return {"query_ms": round(elapsed, 3), "client_peak_rss_bytes": process_memory("self", "VmHWM"),
+            "postgres_post_query_rss_bytes": postgres_rss(postmasters), "totals": totals}
+
+
+def read_duckdb(socket, ports, method, postmasters):
+    import duckdb
+
+    from compare_branches import attach_branch
+
+    with duckdb.connect(config={"extension_directory": str(EXTENSIONS), "threads": WORKERS}) as db:
         db.execute("LOAD postgres")
         queries = []
         for index, port in enumerate(ports):
             alias = f"source_{index}"
             attach_branch(db, socket, alias, port)
-            queries.append(f"SELECT bucket, count(*) AS n, sum(qty) AS total FROM {alias}.public.agg_seed GROUP BY bucket")
+            queries.append(GROUP_QUERY.format(table=f"{alias}.public.agg_seed"))
+        union = "SELECT bucket, sum(n), sum(total) FROM (" + " UNION ALL ".join(queries) + ") GROUP BY bucket ORDER BY bucket"
+        if method == "explain":
+            db.execute("SET pg_debug_show_queries = true")
+            for name, sql in (("UNION ALL", union), ("Sequential, one branch", queries[0])):
+                print(f"\nDuckDB EXPLAIN ANALYZE: {name}\n{sql}", flush=True)
+                for _, plan in db.execute(f"EXPLAIN ANALYZE {sql}").fetchall():
+                    print(plan, flush=True)
+            return
         start = perf_counter_ns()
         if method == "union":
-            sql = "SELECT bucket, sum(n), sum(total) FROM (" + " UNION ALL ".join(queries) + ") GROUP BY bucket ORDER BY bucket"
-            totals = db.execute(sql).fetchall()
+            totals = db.execute(union).fetchall()
         else:
-            counts, sums = {}, {}
-            for query in queries:
-                for bucket, count, total in db.execute(query).fetchall():
-                    counts[bucket] = counts.get(bucket, 0) + count
-                    sums[bucket] = sums.get(bucket, 0) + total
-            totals = [(bucket, counts[bucket], sums[bucket]) for bucket in sorted(counts)]
-        elapsed = (perf_counter_ns() - start) / 1e6
-        # Linux reports the process high-water resident set in KiB.
-        rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
-    return {"query_ms": round(elapsed, 3), "client_peak_rss_bytes": rss, "totals": totals}
+            totals = merge_groups(db.execute(query).fetchall() for query in queries)
+        return trial_result(start, totals, postmasters)
+
+
+def read_postgres(socket, ports, postmasters):
+    import psycopg
+
+    def groups(connection):
+        with connection.cursor() as cursor:
+            return cursor.execute(POSTGRES_QUERY).fetchall()
+
+    with ExitStack() as stack:
+        connections = [
+            stack.enter_context(psycopg.connect(host=str(socket), port=port, dbname="postgres",
+                                               connect_timeout=5, autocommit=True))
+            for port in ports
+        ]
+        with ThreadPoolExecutor(max_workers=min(WORKERS, len(ports))) as executor:
+            start = perf_counter_ns()
+            totals = merge_groups(executor.map(groups, connections))
+            return trial_result(start, totals, postmasters)
 
 
 def process_tree(pid):
@@ -60,21 +99,17 @@ def process_tree(pid):
         yield from process_tree(int(child))
 
 
-def postgres_rss(generations):
-    pids = set()
-    for generation in generations:
-        pid = int((generation / "pgdata" / "postmaster.pid").read_text().splitlines()[0])
-        pids.update(process_tree(pid))
-    rss = 0
-    for pid in pids:
-        try:
-            status = Path(f"/proc/{pid}/status").read_text()
-        except FileNotFoundError:
-            continue
-        match = re.search(r"^VmRSS:\s+(\d+)", status, re.MULTILINE)
-        if match:
-            rss += int(match[1]) * 1024
-    return rss
+def process_memory(pid, field):
+    try:
+        status = Path(f"/proc/{pid}/status").read_text()
+    except FileNotFoundError:
+        return 0  # A branch backend may have exited since the process tree was read.
+    match = re.search(rf"^{field}:\s+(\d+)", status, re.MULTILINE)
+    return int(match[1]) * 1024 if match else 0
+
+
+def postgres_rss(postmasters):
+    return sum(process_memory(pid, "VmRSS") for root in postmasters for pid in process_tree(root))
 
 
 def create_branch(cli, pg_bin, socket, name, rows, offset):
@@ -86,14 +121,30 @@ def create_branch(cli, pg_bin, socket, name, rows, offset):
         FROM generate_series(1, {rows}) AS seed(i);
         ANALYZE agg_seed;
     """)
-    return int(port), Path(generation)
+    postmaster = Path(generation) / "pgdata" / "postmaster.pid"
+    return int(port), int(postmaster.read_text().splitlines()[0])
 
 
-def sample(socket, ports, generations, method):
-    values = json.loads(command(sys.executable, __file__, "--worker", method, "--socket", socket,
-                                "--ports", *map(str, ports)))
-    values["postgres_rss_bytes"] = postgres_rss(generations)
-    return values
+def run_worker(socket, ports, postmasters, method, trace=None):
+    argv = [sys.executable, __file__, "--worker", method, "--socket", socket,
+            "--ports", *map(str, ports), "--postmasters", *map(str, postmasters)]
+    return subprocess.run(argv, check=True, stdout=subprocess.PIPE, stderr=trace, text=True).stdout.strip()
+
+
+def record_plans(out, pg_bin, socket, ports, postmasters):
+    with (out / "duckdb-remote-sql.txt").open("w") as trace:
+        duckdb_plan = run_worker(socket, ports, postmasters, "explain", trace)
+    postgres_plan = command(*psql_args(pg_bin, socket, ports[0]), "-c",
+                            f"EXPLAIN (ANALYZE, BUFFERS, TIMING OFF) {POSTGRES_QUERY}")
+    (out / "explain.txt").write_text(
+        duckdb_plan + f"\n\nPostgreSQL EXPLAIN ANALYZE: one branch\n{POSTGRES_QUERY}\n{postgres_plan}\n")
+
+
+def trial_order(pair):
+    # Rotate first position, then reverse direction to vary which method follows each.
+    rotation = (pair - 1) % len(METHODS)
+    methods = METHODS if (pair - 1) // len(METHODS) % 2 == 0 else METHODS[::-1]
+    return methods[rotation:] + methods[:rotation]
 
 
 def summarize(results):
@@ -110,17 +161,28 @@ def summarize(results):
 
 
 def run(args):
+    import duckdb
+    import psycopg
+
     EXTENSIONS.mkdir(parents=True, exist_ok=True)
     with duckdb.connect(config={"extension_directory": str(EXTENSIONS)}) as db:
         db.execute("INSTALL postgres")
     out = Path(mkdtemp(prefix="duckdb-scale-", dir=PROJECT / ".runtime"))
     print(f"Output directory: {out}", flush=True)
     pg_bin = postgres_bin()
-    context = {"rows_per_branch": args.rows, "pairs_per_size": args.pairs, "branch_counts": COUNTS,
-               "duckdb": duckdb.__version__, "duckdb_threads": 4, "kernel": platform.release(),
+    cpu = re.search(r"^model name\s*:\s*(.+)$", Path("/proc/cpuinfo").read_text(), re.MULTILINE)
+    context = {"rows_per_branch": args.rows, "rounds_per_size": args.pairs, "branch_counts": COUNTS,
+               "methods": METHODS,
+               "duckdb": duckdb.__version__, "duckdb_threads": WORKERS, "kernel": platform.release(),
+               "psycopg": psycopg.__version__, "postgres_fanout_workers": WORKERS,
                "postgres": command(pg_bin / "postgres", "--version"), "backend": "full-copy fixture",
+               "os": platform.freedesktop_os_release().get("PRETTY_NAME", platform.system()),
+               "host_cpu": cpu[1] if cpu else platform.machine(), "logical_cpus_available": len(os.sched_getaffinity(0)),
+               "filesystem": command("findmnt", "--first-only", "-n", "-o", "FSTYPE", "-T", PROJECT),
+               "method_order": "rotating in both directions, one warmup per method and branch count",
+               "latency": "execute, fetch and merge; excludes worker startup, DuckDB attachment and native connection setup",
                "client_memory": "fresh worker process peak RSS, including setup and query",
-               "postgres_memory": "sum of branch process RSS after each trial, including shared pages"}
+               "postgres_memory": "sum of branch process RSS after fetch with client open, including shared pages"}
     (out / "context.json").write_text(json.dumps(context, indent=2) + "\n")
     stdout = command(PROJECT / "demo.sh", "copy")
     fixture = Path(re.search(r"^Demo run: (.+) \(copy\)$", stdout, re.MULTILINE)[1])
@@ -129,7 +191,7 @@ def run(args):
     def cli(*arguments):
         return command(sys.executable, PROJECT / "branchlake.py", fixture, *arguments)
 
-    created, ports, generations, results = [], [], [], []
+    created, ports, postmasters, results = [], [], [], []
     try:
         with (out / "results.csv").open("w", newline="") as file:
             writer = csv.DictWriter(file, fieldnames=FIELDS)
@@ -138,17 +200,20 @@ def run(args):
                 for index in range(len(created), size):
                     name = f"agg-{index:02d}"
                     created.append(name)
-                    port, generation = create_branch(cli, pg_bin, socket, name, args.rows, index)
+                    port, postmaster = create_branch(cli, pg_bin, socket, name, args.rows, index)
                     ports.append(port)
-                    generations.append(generation)
+                    postmasters.append(postmaster)
+                if size == COUNTS[0]:
+                    record_plans(out, pg_bin, socket, ports, postmasters)
                 for method in METHODS:
-                    sample(socket, ports, generations, method)
+                    run_worker(socket, ports, postmasters, method)
                 for pair in range(1, args.pairs + 1):
-                    order = METHODS if pair % 2 else reversed(METHODS)
-                    values = {method: sample(socket, ports, generations, method) for method in order}
-                    if values["union"]["totals"] != values["sequential"]["totals"]:
+                    values = {method: json.loads(run_worker(socket, ports, postmasters, method))
+                              for method in trial_order(pair)}
+                    totals = values["union"]["totals"]
+                    if any(row["totals"] != totals for row in values.values()):
                         raise RuntimeError(f"Aggregation mismatch at {size} branches, pair {pair}")
-                    if sum(count for _, count, _ in values["union"]["totals"]) != size * args.rows:
+                    if len(totals) != min(64, args.rows) or sum(count for _, count, _ in totals) != size * args.rows:
                         raise RuntimeError("Aggregate did not include all rows")
                     for method, row in values.items():
                         row.pop("totals")
@@ -156,8 +221,8 @@ def run(args):
                         writer.writerow(row)
                         results.append(row)
                     file.flush()
-                    print(f"{size} branches, pair {pair}: union {values['union']['query_ms']:.1f} ms, "
-                          f"sequential {values['sequential']['query_ms']:.1f} ms", flush=True)
+                    timings = ", ".join(f"{method} {values[method]['query_ms']:.1f} ms" for method in METHODS)
+                    print(f"{size} branches, pair {pair}: {timings}", flush=True)
         (out / "summary.json").write_text(json.dumps(summarize(results), indent=2) + "\n")
     finally:
         cleaned = [subprocess.run([sys.executable, PROJECT / "branchlake.py", fixture, "delete", name]).returncode
@@ -170,15 +235,20 @@ def run(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Measure DuckDB aggregation latency and process memory across PostgreSQL branches.")
+    parser = argparse.ArgumentParser(description="Compare DuckDB and native PostgreSQL aggregation across BranchLake branches.")
     parser.add_argument("--pairs", type=int, default=10)
     parser.add_argument("--rows", type=int, default=25000)
-    parser.add_argument("--worker", choices=METHODS, help=argparse.SUPPRESS)
+    parser.add_argument("--worker", choices=(*METHODS, "explain"), help=argparse.SUPPRESS)
     parser.add_argument("--socket", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--ports", type=int, nargs="+", help=argparse.SUPPRESS)
+    parser.add_argument("--postmasters", type=int, nargs="+", help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if args.worker:
-        print(json.dumps(read_branches(args.socket, args.ports, args.worker)))
+    if args.worker == "explain":
+        read_duckdb(args.socket, args.ports, args.worker, args.postmasters)
+    elif args.worker == "postgres_fanout":
+        print(json.dumps(read_postgres(args.socket, args.ports, args.postmasters)))
+    elif args.worker:
+        print(json.dumps(read_duckdb(args.socket, args.ports, args.worker, args.postmasters)))
     elif min(args.pairs, args.rows) < 1:
         parser.error("Supply a positive pair count and rows per branch")
     else:

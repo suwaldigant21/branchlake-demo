@@ -2,6 +2,20 @@
 
 The demo starts PostgreSQL 18 primary and standby instances, checkpoints the standby, promotes a separate instance, and verifies that the two histories diverge. It uses a synthetic inventory table and private Unix sockets. Every run gets a fresh directory under `.runs/`, with its own data, socket, and logs.
 
+## Reviewer guide
+
+The default branch contains the managed branch CLI, safety checks, reproducibility steps and ZFS benchmark v2. The release branches preserve separate maintenance lines. Benchmark feature branches contain the additional harnesses and the raw evidence produced by them.
+
+| Review area | Where to look |
+| --- | --- |
+| Lifecycle and isolation | [Architecture](#architecture), [managed branch CLI and integration tests](#manage-branches-and-aggregate-in-duckdb) |
+| ZFS clone versus full copy | [Ten-pair 1 GiB-class baseline](#measured-1-gib-class-baseline) |
+| PostgreSQL 18 COPY versus CLONE on XFS | [Pull request #1 and trial evidence](https://github.com/suwaldigant21/branchlake-demo/pull/1) |
+| DuckDB scaling from 2 to 20 branches | [Scaling harness, latency, memory and raw results](https://github.com/suwaldigant21/branchlake-demo/tree/bench/duckdb-scaling) |
+| Release maintenance and frozen source | [Release v1](https://github.com/suwaldigant21/branchlake-demo/tree/release/v1), [release v2](https://github.com/suwaldigant21/branchlake-demo/tree/release/v2), [benchmark-v1 tag](https://github.com/suwaldigant21/branchlake-demo/tree/benchmark-v1) |
+
+The ZFS trials use a separate PostgreSQL instance per branch. The XFS trials copy a database within an existing instance. The DuckDB trials compare equivalent grouped queries against multiple running instances. Each set measures a different part of the system.
+
 ## Architecture
 
 ```mermaid

@@ -179,10 +179,21 @@ Run this separately from the ZFS timing experiment. It formats a fresh regular f
 
 ```bash
 sudo apt install xfsprogs e2fsprogs
-uv run --locked xfs_clone.py "$bench_root"
+uv run --locked xfs_clone.py "$bench_root" --pairs 10
 ```
 
-The initial XFS check showed shared extents with `CLONE` and independent extents with `COPY`. A clone-only edit left the source row intact. This was one smoke trial with 150,000 synthetic rows. Both operations took about 76 ms on this host.
+The paired benchmark uses one 150,000-row template and alternates which copy method goes first. It records elapsed time to `CREATE DATABASE` returning and to the first committed update. The template stays fixed. Each trial verifies its row count, unchanged source data, and extent sharing on a separate relation, then drops its scratch database. PostgreSQL and host caches run normally. The harness saves raw observations, the run context, medians, ranges, and the `filefrag` evidence before unmounting the scratch volume.
+
+### Observed XFS results
+
+Ten pairs used a 30.84 MiB template on PostgreSQL 18.7 and the same file-backed XFS filesystem. All ten clone trials showed shared extents. The ten copy trials showed independent extents. Every committed trial write left the seed row intact.
+
+| Measurement | COPY, median (range) | CLONE, median (range) |
+| --- | ---: | ---: |
+| Database creation | 80.0 ms (72.2–97.7) | 71.7 ms (66.5–76.6) |
+| First committed write | 94.5 ms (84.6–113.2) | 88.4 ms (79.4–93.1) |
+
+`CLONE` had lower creation time in 10 of 10 pairs and lower first-write time in 9 of 10. These measurements describe PostgreSQL database creation within one running instance. The ZFS benchmark starts a separate PostgreSQL instance from each branch. [XFS CSV, summary and environment](benchmarks/xfs-150000/)
 
 ## Verify and stop a run
 

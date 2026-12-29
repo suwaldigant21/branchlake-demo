@@ -1,0 +1,19 @@
+{
+  "snapshot": "branchlake_yVD64wCM/replica@seed",
+  "source": ".runs/run.yVD64wCM/replica/.zfs/snapshot/seed/pgdata",
+  "pool": "branchlake_yVD64wCM",
+  "postgres": "postgres (PostgreSQL) 18.7 (Ubuntu 18.7-0ubuntu0.26.04.1)",
+  "kernel": "7.0.0-48-generic",
+  "pairs": 5,
+  "seed_bytes": {
+    "logicalreferenced": "26323968",
+    "referenced": "5134848"
+  },
+  "zfs_properties": {
+    "compression": "on",
+    "recordsize": "131072",
+    "dedup": "off",
+    "copies": "1",
+    "sync": "standard"
+  }
+}

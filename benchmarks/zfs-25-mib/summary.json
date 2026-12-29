@@ -1,0 +1,46 @@
+{
+  "clone": {
+    "provision_ms": {
+      "median": 45.793,
+      "min": 39.787,
+      "max": 51.321
+    },
+    "first_write_ms": {
+      "median": 169.823,
+      "min": 163.374,
+      "max": 173.435
+    },
+    "allocated_bytes": {
+      "median": 108032,
+      "min": 107008,
+      "max": 108032
+    },
+    "referenced_bytes": {
+      "median": 5140992,
+      "min": 5139968,
+      "max": 5140992
+    }
+  },
+  "copy": {
+    "provision_ms": {
+      "median": 139.872,
+      "min": 114.235,
+      "max": 148.512
+    },
+    "first_write_ms": {
+      "median": 244.716,
+      "min": 237.321,
+      "max": 294.678
+    },
+    "allocated_bytes": {
+      "median": 5145600,
+      "min": 5140992,
+      "max": 5149696
+    },
+    "referenced_bytes": {
+      "median": 5145600,
+      "min": 5140992,
+      "max": 5149696
+    }
+  }
+}
